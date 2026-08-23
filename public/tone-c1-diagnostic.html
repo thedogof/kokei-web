@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#f2f2ef">
+<title>KOKEI Tone C1 Diagnostic</title>
+<style>
+:root{--bg:#f2f2ef;--fg:#11110f;--muted:#74746e;--line:#d7d7d1;--surface:#fbfbf8;--bad:#9b342c;--ok:#1f6b45}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif}
+main{max-width:820px;margin:auto;padding:calc(12px + env(safe-area-inset-top)) 8px calc(30px + env(safe-area-inset-bottom))}
+header{display:flex;justify-content:space-between;align-items:end;gap:10px;padding:0 3px 10px}
+h1{font-size:17px;margin:0}.meta,.small{font-size:10.5px;color:var(--muted)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:11px;margin-bottom:9px}
+.lead{font-size:13px;line-height:1.55;margin:0}
+.status{font-size:11px;line-height:1.45;color:var(--muted);white-space:pre-wrap;word-break:break-word}.status.ok{color:var(--ok)}.status.bad{color:var(--bad)}
+.seg{display:grid;gap:6px;margin-top:7px}.seg.two{grid-template-columns:1fr 1fr}.seg.three{grid-template-columns:repeat(3,1fr)}
+button{appearance:none;border:1px solid var(--line);background:#fff;border-radius:10px;min-height:42px;font-size:12px;font-weight:680;padding:7px;color:#111}
+button.active,button.blinking{background:#111;color:#fff;border-color:#111}
+.stageWrap{background:#d4d4cf;border-radius:12px;overflow:auto;min-height:48svh;display:grid;place-items:center;position:relative}
+.stage{display:block;background:#fff;max-width:100%;max-height:calc(100svh - 355px);width:auto;height:auto;user-select:none;-webkit-user-select:none}
+.stage.pixel100{max-width:none;max-height:none}
+.toolbar{display:grid;gap:6px;margin-top:8px}.toolbar.views{grid-template-columns:repeat(3,1fr)}.toolbar.zoom{grid-template-columns:1fr 1fr 1.2fr}.toolbar.blinks{grid-template-columns:1fr 1fr}
+.sceneMeta{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted);margin-bottom:7px}
+.warn{font-size:11px;line-height:1.5;color:#6e5720}
+</style>
+</head>
+<body><main>
+<header><h1>KOKEI — Tone C1 Diagnostic</h1><div class="meta">R&D-002 · perceptibility test</div></header>
+<section class="panel"><p class="lead">這版只解決「看不看得出差異」。沒有 swipe：用 SOURCE / A / B 原位切換，或按「閃爍」讓 SOURCE 和候選自動跳切。上下滑頁完全交給 Safari。</p><p class="warn">Diagnostic only：候選數學在 client-side，因此這一頁不計入正式 sealed blind judgment。若觀看方式成立，再回到正式 blind gate。</p></section>
+<section class="panel"><div class="small">控制</div><div class="seg two" id="controlSeg"></div><div class="small" style="margin-top:9px">場景</div><div class="seg three" id="sceneSeg"></div></section>
+<section class="panel"><div id="status" class="status">準備中…</div></section>
+<section class="panel"><div class="sceneMeta"><span id="sceneMeta"></span><span id="viewMeta"></span></div><div class="stageWrap"><canvas id="stage" class="stage"></canvas></div><div class="toolbar views"><button data-view="SOURCE" class="active">SOURCE</button><button data-view="A">A</button><button data-view="B">B</button></div><div class="toolbar zoom"><button data-zoom="fit" class="active">Fit</button><button data-zoom="100">100%</button><button id="detail">Detail crop</button></div><div class="toolbar blinks"><button id="blinkA">閃爍 SOURCE ↔ A</button><button id="blinkB">閃爍 SOURCE ↔ B</button></div></section>
+</main>
+<script>
+'use strict';
+const VERSION='KQ-TONE-C1-DIAGNOSTIC-v0.1';
+const PLATE={width:2664,height:1924,colW:888,topY:82,topH:880,detailY:998,detailH:880};
+const SCENES=[
+ {id:'1662',label:'high-white / black-gloss',url:'/whites-run05-assets/scene1.png',bytes:4528886,sha:'08e2ae12ac5942704f7aa970cc64c7ee23cc7c7cda0d0355e06df75dfc7e1d6e'},
+ {id:'1687',label:'mid near-white',url:'/whites-run05-assets/scene2.png',bytes:2763120,sha:'679bc0bf3abd788ac008ac248ce3ff7832644c344485a2b52f80008bc3f53ace'},
+ {id:'1698',label:'dark control',url:'/whites-run05-assets/scene3.png',bytes:2350774,sha:'a40037373bfe222add107c640043c501ff981178a4585c4508455404c3102c14'}
+];
+const KNOTS=[-8,-5,-3,-1.5,0,1,2,2.5];
+const W={blacks:{A:[0.475,0.507,0.639,0.959,0.986,0.790,0.053,0],B:[0.360031,0.387247,0.490280,0.740669,1.000000,0.755443,0.005832,0]},shadows:{A:[0.499,0.525,0.656,0.972,0.386,0.427,0.144,0],B:[0.522228,0.545733,0.679101,1.000000,0.087890,0.250894,0.193664,0]}};
+const AMP={blacks:0.375,shadows:0.300};
+const DOSE={blacks:{A:1.0,B:1.087},shadows:{A:1.0,B:1.107}};
+const STRENGTH=0.35*0.5+0.65*Math.pow(0.5,3);
+const $=id=>document.getElementById(id),stage=$('stage'),ctx=stage.getContext('2d',{willReadFrequently:true}),statusEl=$('status');
+let control='blacks',sceneIndex=0,view='SOURCE',zoom='fit',detail=false,plate=null,sourceImageData=null;let rendered={SOURCE:null,A:null,B:null},blinkTimer=null;
+const enc=h=>[...new Uint8Array(h)].map(v=>v.toString(16).padStart(2,'0')).join('');
+function sameOrigin(path){const u=new URL(path,location.href);if(u.origin!==location.origin)throw new Error('off-origin asset');return u}
+async function loadVerifiedScene(s){const r=await fetch(sameOrigin(s.url).href,{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw new Error(`HTTP ${r.status}`);const b=await r.arrayBuffer();if(b.byteLength!==s.bytes)throw new Error('byte length mismatch');const h=enc(await crypto.subtle.digest('SHA-256',b));if(h!==s.sha)throw new Error('SHA-256 mismatch');const bmp=await createImageBitmap(new Blob([b],{type:'image/png'}));if(bmp.width!==PLATE.width||bmp.height!==PLATE.height)throw new Error('plate geometry mismatch');return bmp}
+function pchipSlopes(x,y){const n=x.length,h=[],d=[];for(let i=0;i<n-1;i++){h[i]=x[i+1]-x[i];d[i]=(y[i+1]-y[i])/h[i]}const m=new Array(n).fill(0);if(n===2){m[0]=m[1]=d[0];return m}function endpoint(h0,h1,d0,d1){let v=((2*h0+h1)*d0-h0*d1)/(h0+h1);if(Math.sign(v)!==Math.sign(d0))v=0;else if(Math.sign(d0)!==Math.sign(d1)&&Math.abs(v)>Math.abs(3*d0))v=3*d0;return v}m[0]=endpoint(h[0],h[1],d[0],d[1]);m[n-1]=endpoint(h[n-2],h[n-3],d[n-2],d[n-3]);for(let k=1;k<n-1;k++){if(d[k-1]===0||d[k]===0||Math.sign(d[k-1])!==Math.sign(d[k]))m[k]=0;else{const w1=2*h[k]+h[k-1],w2=h[k]+2*h[k-1];m[k]=(w1+w2)/(w1/d[k-1]+w2/d[k])}}return m}
+function makeMapper(weights,ampScale){const y=KNOTS.map((x,i)=>x+AMP[control]*STRENGTH*ampScale*weights[i]),m=pchipSlopes(KNOTS,y);return x=>{if(x<=KNOTS[0])return x+(y[0]-KNOTS[0]);if(x>=KNOTS[KNOTS.length-1])return x+(y[y.length-1]-KNOTS[KNOTS.length-1]);let k=0;while(k<KNOTS.length-2&&x>KNOTS[k+1])k++;const h=KNOTS[k+1]-KNOTS[k],t=(x-KNOTS[k])/h,t2=t*t,t3=t2*t;return(2*t3-3*t2+1)*y[k]+(t3-2*t2+t)*h*m[k]+(-2*t3+3*t2)*y[k+1]+(t3-t2)*h*m[k+1]}}
+const srgbToLin=Array.from({length:256},(_,i)=>{const c=i/255;return c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4)});
+function linToByte(c){c=Math.max(0,Math.min(1,c));const s=c<=0.0031308?12.92*c:1.055*Math.pow(c,1/2.4)-0.055;return Math.max(0,Math.min(255,Math.round(s*255)))}
+function cropSource(){const sy=detail?PLATE.detailY:PLATE.topY,sh=detail?PLATE.detailH:PLATE.topH,oc=document.createElement('canvas');oc.width=PLATE.colW;oc.height=sh;const ox=oc.getContext('2d',{willReadFrequently:true});ox.drawImage(plate,0,sy,PLATE.colW,sh,0,0,PLATE.colW,sh);return ox.getImageData(0,0,PLATE.colW,sh)}
+function renderCandidate(which){const src=sourceImageData,out=new ImageData(new Uint8ClampedArray(src.data),src.width,src.height);if(which==='SOURCE')return out;const map=makeMapper(W[control][which],DOSE[control][which]),d=out.data;for(let p=0;p<d.length;p+=4){const r=srgbToLin[d[p]],g=srgbToLin[d[p+1]],b=srgbToLin[d[p+2]],Y=0.2126*r+0.7152*g+0.0722*b;if(Y<=1e-8)continue;const x=Math.log2(Y/0.18),xp=map(x),Yp=0.18*Math.pow(2,xp),gain=Yp/Y;d[p]=linToByte(r*gain);d[p+1]=linToByte(g*gain);d[p+2]=linToByte(b*gain)}return out}
+function prepareRendered(){sourceImageData=cropSource();rendered.SOURCE=sourceImageData;rendered.A=renderCandidate('A');rendered.B=renderCandidate('B')}
+function applyZoom(){const dpr=devicePixelRatio||1;if(zoom==='100'){stage.classList.add('pixel100');stage.style.width=`${stage.width/dpr}px`;stage.style.height=`${stage.height/dpr}px`}else{stage.classList.remove('pixel100');stage.style.width='auto';stage.style.height='auto'}}
+function paint(){const img=rendered[view];if(!img)return;stage.width=img.width;stage.height=img.height;ctx.putImageData(img,0,0);applyZoom();document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));document.querySelectorAll('[data-zoom]').forEach(b=>b.classList.toggle('active',b.dataset.zoom===zoom));$('detail').classList.toggle('active',detail);$('sceneMeta').textContent=`${control==='blacks'?'Blacks +50':'Shadows +50'} · ${SCENES[sceneIndex].id}`;$('viewMeta').textContent=view}
+function stopBlink(){if(blinkTimer)clearInterval(blinkTimer);blinkTimer=null;$('blinkA').classList.remove('blinking');$('blinkB').classList.remove('blinking')}
+async function loadScene(){stopBlink();statusEl.className='status';statusEl.textContent='驗證 same-origin source…';try{plate=await loadVerifiedScene(SCENES[sceneIndex]);statusEl.textContent='Source integrity PASS · 正在建立 A/B 預覽…';prepareRendered();view='SOURCE';paint();statusEl.className='status ok';statusEl.textContent=`PASS · ${SCENES[sceneIndex].id} · same-origin bytes + SHA-256 + decode verified · A/B client render ready`}catch(e){statusEl.className='status bad';statusEl.textContent='FAIL · '+e.message}}
+function renderControls(){const c=$('controlSeg');c.innerHTML='';[['blacks','Blacks +50'],['shadows','Shadows +50']].forEach(([k,label])=>{const b=document.createElement('button');b.textContent=label;b.classList.toggle('active',control===k);b.onclick=()=>{control=k;renderControls();if(plate){prepareRendered();view='SOURCE';paint()}};c.appendChild(b)});const s=$('sceneSeg');s.innerHTML='';SCENES.forEach((x,i)=>{const b=document.createElement('button');b.textContent=x.id;b.classList.toggle('active',sceneIndex===i);b.onclick=()=>{sceneIndex=i;renderControls();loadScene()};s.appendChild(b)})}
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{stopBlink();view=b.dataset.view;paint()});document.querySelectorAll('[data-zoom]').forEach(b=>b.onclick=()=>{zoom=b.dataset.zoom;paint()});$('detail').onclick=()=>{stopBlink();detail=!detail;prepareRendered();view='SOURCE';paint()};function startBlink(candidate){stopBlink();const btn=candidate==='A'?$('blinkA'):$('blinkB');btn.classList.add('blinking');let src=false;blinkTimer=setInterval(()=>{src=!src;view=src?'SOURCE':candidate;paint()},520)}$('blinkA').onclick=()=>blinkTimer?stopBlink():startBlink('A');$('blinkB').onclick=()=>blinkTimer?stopBlink():startBlink('B');
+renderControls();loadScene();
+</script>
+</body>
+</html>
