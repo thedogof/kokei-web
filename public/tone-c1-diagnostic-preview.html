@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>KOKEI Tone C1 Diagnostic Preview</title>
+<style>html,body{margin:0;background:#f2f2ef;color:#111;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang TC",sans-serif}.msg{padding:24px;font-size:14px}</style>
+</head>
+<body><div class="msg">Loading KOKEI Testbed preview…</div>
+<script>
+(async()=>{
+  try{
+    const r=await fetch('./tone-c1-diagnostic.html',{cache:'no-store'});
+    if(!r.ok) throw new Error('diagnostic page HTTP '+r.status);
+    let t=await r.text();
+    t=t.replaceAll("url:'/whites-run05-assets/","url:'./whites-run05-assets/");
+    document.open();
+    document.write(t);
+    document.close();
+  }catch(e){
+    document.body.innerHTML='<div class="msg">Preview load failed: '+String(e.message||e)+'</div>';
+  }
+})();
+</script>
+</body>
+</html>
